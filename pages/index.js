@@ -11,6 +11,7 @@ import {
   query,
   where,
   getDocs,
+  getDocsFromServer,
 } from 'firebase/firestore';
 import { app } from '../firebase';
 import Navbar from '../components/Navbar';
@@ -22,6 +23,8 @@ export default function HomePage() {
 
   const [user, setUser] = useState(null);
   const [seeds, setSeeds] = useState([]);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupStatus, setBackupStatus] = useState('');
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -42,6 +45,44 @@ export default function HomePage() {
     return () => unsubscribe();
   }, []);
 
+  const downloadInventoryBackup = async () => {
+    const owner = auth.currentUser;
+    if (!owner || owner.uid !== user?.uid || backupBusy) return;
+    setBackupBusy(true);
+    setBackupStatus('Preparing your inventory backup…');
+    try {
+      const ownSeeds = query(collection(db, 'publicSeeds'), where('userId', '==', owner.uid));
+      const snapshot = await getDocsFromServer(ownSeeds);
+      if (auth.currentUser !== owner) {
+        setBackupStatus('Your sign-in changed. No backup was downloaded.');
+        return;
+      }
+      const records = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+      if (!records.length) {
+        setBackupStatus('This signed-in vault has no entries to back up.');
+        return;
+      }
+      if (records.some(record => record.userId !== owner.uid)) throw new Error('Inventory owner mismatch');
+      const date = new Date().toISOString();
+      const backup = { format: 'CWG-VAULT-V1-INVENTORY', version: 1, exportedAt: date, ownerId: owner.uid, count: records.length, records };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'seed-vault-v1-backup-' + date.slice(0, 10) + '.json';
+      document.body.append(link);
+      try { link.click(); } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      }
+      setBackupStatus('Download requested for ' + records.length + ' entries. Check your Downloads folder for the .json file.');
+    } catch {
+      setBackupStatus('Could not download your backup. Stay signed in, check your connection, and try again.');
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
   // ✅ Unique counts using Set()
   const uniqueBreeders = new Set(seeds.map(seed => seed.breeder));
   const uniqueStrains = new Set(seeds.map(seed => seed.strain));
@@ -49,15 +90,8 @@ export default function HomePage() {
   const strainCount = uniqueStrains.size;
 
   // ✅ Type counts
-  const photoCount = seeds.filter(seed => seed.type.toLowerCase() === 'photo').length;
-  const autoCount = seeds.filter(seed => seed.type.toLowerCase() === 'auto').length;
-
-  // 🛠️ Optional debug
-  console.log("🧪 Breeders:", [...uniqueBreeders]);
-  console.log("🧬 Strains:", [...uniqueStrains]);
-  console.log("🌞 Photo count:", photoCount);
-  console.log("⚡ Auto count:", autoCount);
-  console.log("📦 Full seed list:", seeds);
+  const photoCount = seeds.filter(seed => String(seed.type ?? '').toLowerCase() === 'photo').length;
+  const autoCount = seeds.filter(seed => String(seed.type ?? '').toLowerCase() === 'auto').length;
 
   return (
     <div className="min-h-screen bg-[url('/vault-bg.jpg')] bg-cover bg-center p-4 flex flex-col items-center">
@@ -72,6 +106,21 @@ export default function HomePage() {
         <p className="text-xl mb-1">🧬 {strainCount} Unique Strains</p>
         <p className="text-xl mb-1">🌞 {photoCount} Photoperiods</p>
         <p className="text-xl mb-4">⚡ {autoCount} Autoflowers</p>
+
+        {user && (
+          <div className="my-5">
+            <button
+              type="button"
+              className="rounded-lg bg-green-700 px-5 py-3 font-semibold text-white hover:bg-green-800 disabled:opacity-50"
+              onClick={downloadInventoryBackup}
+              disabled={backupBusy}
+            >
+              {backupBusy ? 'Preparing backup…' : 'Download inventory backup'}
+            </button>
+            <p className="mt-2 text-sm text-gray-800">Saves a private JSON copy of your whole V1 inventory, including notes.</p>
+            <p className="mt-2 text-sm font-semibold" role="status">{backupStatus}</p>
+          </div>
+        )}
 
         <h2 className="text-2xl font-semibold mb-2">💡 Vault Tips</h2>
         <ul className="text-left list-disc list-inside text-gray-800">
