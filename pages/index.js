@@ -122,6 +122,25 @@ export default function HomePage() {
           </div>
         )}
 
+        {user && (
+          <section className="my-5 rounded-lg border border-green-300 bg-green-50 p-4" aria-label="Seed Vault V2">
+            <h2 className="mb-2 text-xl font-bold text-gray-900">Version 2 is ready</h2>
+            <a
+              href="https://public-seed-vault-2-cwf.courteouscarnation8.chatgpt.site"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Start here: Open Seed Vault V2 in a new tab"
+              className="inline-block rounded-lg bg-black px-5 py-3 font-semibold text-white hover:bg-gray-800"
+            >
+              Start here
+            </a>
+            <p className="mt-2 text-sm text-gray-800">
+              V1 stays open. Sign in to V2 with the same vault account, then choose
+              Bring over version one seeds to copy your inventory when you're ready.
+            </p>
+          </section>
+        )}
+
         <h2 className="text-2xl font-semibold mb-2">💡 Vault Tips</h2>
         <ul className="text-left list-disc list-inside text-gray-800">
           <li>You can search by strain, breeder, type, sex, or notes.</li>
